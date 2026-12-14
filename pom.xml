@@ -8,6 +8,7 @@
     <name>PlayerShop</name>
     <properties>
         <maven.compiler.release>25</maven.compiler.release>
+        <paper.api.version>[26.3.build.1-stable,26.4)</paper.api.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
     <repositories>
@@ -20,7 +21,7 @@
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
-            <version>26.3-R0.1-SNAPSHOT</version>
+            <version>${paper.api.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>

@@ -43,9 +43,21 @@ public final class ShopDatabase implements AutoCloseable {
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         player TEXT NOT NULL,
                         item BLOB NOT NULL,
-                        amount INTEGER NOT NULL CHECK(amount > 0)
+                        amount INTEGER NOT NULL CHECK(amount > 0),
+                        mail_type TEXT NOT NULL DEFAULT 'RETURN',
+                        sender TEXT NOT NULL DEFAULT 'PlayerShop'
                     )
                     """);
+        }
+        if (!hasColumn("item_mail", "mail_type")) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE item_mail ADD COLUMN mail_type TEXT NOT NULL DEFAULT 'RETURN'");
+            }
+        }
+        if (!hasColumn("item_mail", "sender")) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE item_mail ADD COLUMN sender TEXT NOT NULL DEFAULT 'PlayerShop'");
+            }
         }
         if (!tableExists("listings")) {
             createListingsTable();
@@ -177,26 +189,91 @@ public final class ShopDatabase implements AutoCloseable {
         }
     }
 
-    /** Loads active offers, optionally filtered by seller and product item search text. */
-    public List<Listing> getListings(UUID seller, String search, String sort) throws SQLException {
+    /**
+     * Loads a single page of offers. Searches stream candidate rows rather than retaining
+     * the whole marketplace in memory.
+     */
+    public ListingPage getListingsPage(UUID seller, String search, String sort,
+                                       int requestedPage, int pageSize) throws SQLException {
+        if (requestedPage < 0 || pageSize < 1) throw new IllegalArgumentException("Invalid page bounds");
         String order = switch (sort) {
             case "price_desc" -> "payment_per_item DESC, id ASC";
             case "newest" -> "created_at DESC, id DESC";
             default -> "payment_per_item ASC, id ASC";
         };
-        String sql = "SELECT id,seller,item,amount,payment_item,payment_per_item FROM listings WHERE amount>0"
-                + (seller == null ? "" : " AND seller=?") + " ORDER BY " + order;
-        List<Listing> listings = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+        String baseSql = "SELECT id,seller,item,amount,payment_item,payment_per_item FROM listings WHERE amount>0"
+                + (seller == null ? "" : " AND seller=?");
+        long offset = (long) requestedPage * pageSize;
+        if (search == null || search.isBlank()) {
+            long total = countMatchingListings(seller);
+            int actualPage = boundedPage(requestedPage, total, pageSize);
+            List<Listing> listings = new ArrayList<>();
+            try (PreparedStatement statement = connection.prepareStatement(baseSql + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?")) {
+                int parameter = 1;
+                if (seller != null) statement.setString(parameter++, seller.toString());
+                statement.setInt(parameter++, pageSize);
+                statement.setLong(parameter, (long) actualPage * pageSize);
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next()) listings.add(readListing(result));
+                }
+            }
+            return new ListingPage(listings, total, actualPage);
+        }
+
+        List<Listing> page = new ArrayList<>(pageSize);
+        long matches = 0;
+        try (PreparedStatement statement = connection.prepareStatement(baseSql + " ORDER BY " + order)) {
             if (seller != null) statement.setString(1, seller.toString());
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
                     Listing listing = readListing(result);
-                    if (search == null || matches(listing.item(), search)) listings.add(listing);
+                    if (!matches(listing.item(), search)) continue;
+                    if (matches >= offset && page.size() < pageSize) page.add(listing);
+                    matches++;
                 }
             }
         }
-        return listings;
+        int actualPage = boundedPage(requestedPage, matches, pageSize);
+        if (actualPage != requestedPage) {
+            page.clear();
+            long start = (long) actualPage * pageSize;
+            long index = 0;
+            try (PreparedStatement statement = connection.prepareStatement(baseSql + " ORDER BY " + order)) {
+                if (seller != null) statement.setString(1, seller.toString());
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next() && page.size() < pageSize) {
+                        Listing listing = readListing(result);
+                        if (!matches(listing.item(), search)) continue;
+                        if (index++ >= start) page.add(listing);
+                    }
+                }
+            }
+        }
+        return new ListingPage(page, matches, actualPage);
+    }
+
+    private long countMatchingListings(UUID seller) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM listings WHERE amount>0" + (seller == null ? "" : " AND seller=?");
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            if (seller != null) statement.setString(1, seller.toString());
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) throw new SQLException("Could not count listings");
+                return result.getLong(1);
+            }
+        }
+    }
+
+    private static int boundedPage(int requestedPage, long total, int pageSize) {
+        long maxPage = Math.max(0, (total - 1) / pageSize);
+        return (int) Math.min(requestedPage, maxPage);
+    }
+
+    /** One bounded result page and its total match count. */
+    public record ListingPage(List<Listing> listings, long total, int page) {
+        public ListingPage {
+            listings = List.copyOf(listings);
+        }
     }
 
     public Listing findListing(long id) throws SQLException {
@@ -315,6 +392,18 @@ public final class ShopDatabase implements AutoCloseable {
         }
     }
 
+    /** Stores payment items for an offline seller and remembers who paid them. */
+    public void storePaymentMail(UUID player, ItemStack item, int amount, String sender) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO item_mail(player,item,amount,mail_type,sender) VALUES(?,?,?,'PAYMENT',?)")) {
+            statement.setString(1, player.toString());
+            statement.setBytes(2, item.serializeAsBytes());
+            statement.setInt(3, amount);
+            statement.setString(4, sender);
+            statement.executeUpdate();
+        }
+    }
+
     /** Atomically removes and returns all pending item deliveries for a player. */
     public List<MailItem> claimMail(UUID player) throws SQLException {
         connection.setAutoCommit(false);
@@ -322,13 +411,14 @@ public final class ShopDatabase implements AutoCloseable {
             List<MailItem> mail = new ArrayList<>();
             List<Long> ids = new ArrayList<>();
             try (PreparedStatement select = connection.prepareStatement(
-                    "SELECT id,item,amount FROM item_mail WHERE player=? ORDER BY id")) {
+                    "SELECT id,item,amount,mail_type,sender FROM item_mail WHERE player=? ORDER BY id")) {
                 select.setString(1, player.toString());
                 try (ResultSet result = select.executeQuery()) {
                     while (result.next()) {
                         ids.add(result.getLong("id"));
                         mail.add(new MailItem(ItemStack.deserializeBytes(result.getBytes("item")),
-                                result.getInt("amount")));
+                                result.getInt("amount"), result.getString("mail_type"),
+                                result.getString("sender")));
                     }
                 }
             }
@@ -434,7 +524,7 @@ public final class ShopDatabase implements AutoCloseable {
     }
 
     /** Items awaiting delivery when their owner next joins. */
-    public record MailItem(ItemStack item, int amount) {
+    public record MailItem(ItemStack item, int amount, String type, String sender) {
         public MailItem {
             item = item.clone();
         }

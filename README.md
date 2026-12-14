@@ -21,6 +21,9 @@ mvn clean package
 The shaded plugin JAR is `target/PlayerShop.jar`. Paper API is provided by the server;
 SQLite JDBC is included in the JAR. No Vault or economy plugin is required.
 
+GitHub Actions builds this JAR on every push and pull request. Download it from the
+successful workflow run under **Actions → Build PlayerShop → Artifacts → PlayerShop**.
+
 ## Install
 
 1. Copy `target/PlayerShop.jar` into the server's `plugins` directory.
@@ -60,6 +63,9 @@ When upgrading from the earlier Vault-based build, existing listings are removed
 escrowed products are sent to the owners' pending item deliveries; old money prices cannot
 be converted into item prices automatically.
 
+Marketplace and shop-management screens load only the requested page from SQLite. Item
+searches scan candidates asynchronously and retain only the matching page in memory.
+
 The GUI size must be a chest size from 27 to 54 slots in increments of 9. Invalid values
 fall back to 54. Marketplace inventory controls use the final row; the configured
 `offers-per-page` value is capped to the remaining slots. Item prices must be whole numbers
@@ -70,3 +76,5 @@ unit on each offer. The listing setup uses GUI controls for quantity adjustments
 screen, and explicit confirmation before escrow. Its control row keeps paging, active
 search, sorting, and shop management visible; the shop and item-selection screens use the
 same layout. Empty searches and empty shops show an in-GUI hint instead of relying on a chat message.
+Sellers receive a configurable chat notification when payment items arrive. If they were
+offline, the notification is sent when the stored payment is delivered after they join.
