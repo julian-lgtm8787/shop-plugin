@@ -1,0 +1,29 @@
+gui:
+  title: "&8PlayerShop"
+  manage-title: "&8Dein Shop"
+  select-title: "&8Verkaufs-Item auswählen"
+  currency-title: "&8Zahlungs-Item auswählen"
+  product-amount-title: "&8Verkaufsmenge einstellen"
+  payment-amount-title: "&8Zahlungsmenge einstellen"
+  confirm-title: "&8Angebot bestätigen"
+  size: 54
+  offers-per-page: 45
+  sort-default: "price_asc"
+  max-offers-per-player: 20
+database:
+  file: "playershop.db"
+messages:
+  prefix: "&8[&aPlayerShop&8] "
+  no-shop: "&cDu hast noch keinen Shop. Nutze &e/shop create&c."
+  shop-created: "&aDein Shop wurde erstellt."
+  shop-exists: "&cDu hast bereits einen Shop."
+  shop-deleted: "&aDein Shop und alle Angebote wurden gelöscht."
+  offer-created: "&aAngebot erstellt."
+  offer-removed: "&aAngebot entfernt; der Gegenstand wurde zurückgegeben."
+  not-enough-items: "&cDu hast nicht genügend passende Gegenstände."
+  invalid-input: "&cUngültige Eingabe."
+  cancelled: "&7Aktion abgebrochen."
+  purchase-success: "&aKauf abgeschlossen: &f{amount}x {item} &afür &f{payment_amount}x {payment_item}."
+  purchase-failed: "&cDer Kauf konnte nicht abgeschlossen werden."
+  no-results: "&7Keine passenden Angebote gefunden."
+  reload: "&aKonfiguration neu geladen."
