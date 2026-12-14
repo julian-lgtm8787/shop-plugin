@@ -267,7 +267,8 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             addButton(inventory, controls + 3, currentPage > 0 ? Material.ARROW : Material.GRAY_STAINED_GLASS_PANE,
                     currentPage > 0 ? "&eVorherige Seite" : "&7Erste Seite");
             addButton(inventory, controls + 4, Material.CHEST, "&aAngebot erstellen",
-                    "&7Wähle ein Item aus deinem Inventar", "&7Danach gibst du Menge und Preis ein.");
+                    "&7Wähle ein Item aus deinem Inventar",
+                    "&7Danach wählst du Item und Menge als Bezahlung.");
             addButton(inventory, controls + 7, currentPage < maxPage ? Material.ARROW : Material.GRAY_STAINED_GLASS_PANE,
                     currentPage < maxPage ? "&eNächste Seite" : "&7Letzte Seite");
             addButton(inventory, controls + 8, Material.BOOK, "&fDein Shop",
@@ -488,7 +489,7 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         lore.add(color("&7Verkäufer: &f" + sellerName(listing.seller())));
         lore.add(color("&7Auf Lager: &f" + listing.amount() + " Stück"));
         lore.add(color("&8&m--------------------"));
-        lore.add(color("&7Preis pro Stück: &a" + listing.paymentPerItem() + "x "
+        lore.add(color("&7Zahlung pro Stück: &a" + listing.paymentPerItem() + "x "
                 + itemName(listing.paymentItem())));
         lore.add(color("&eLinksklick: &fKaufen"));
         lore.add(color("&8Du wählst danach die Menge."));
