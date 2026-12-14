@@ -3,8 +3,7 @@ version: 1.0.0
 main: de.playershop.PlayerShopPlugin
 api-version: '26.3'
 authors: [PlayerShop]
-description: Player-run item marketplace with Vault economy and SQLite persistence.
-depend: [Vault]
+description: Player-run item-for-item marketplace with SQLite persistence.
 commands:
   shop:
     description: Open and manage the PlayerShop marketplace.

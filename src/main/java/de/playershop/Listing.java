@@ -5,17 +5,20 @@ import org.bukkit.inventory.ItemStack;
 import java.util.UUID;
 
 /**
- * An active (or reserved) shop listing.
+ * An active (or reserved) item-for-item shop listing.
  *
  * @param id database identifier
  * @param seller owner of the listing
- * @param item one representative item, including all metadata
- * @param amount amount available
- * @param price total price for the full listing
+ * @param item one representative product item, including all metadata
+ * @param amount product units available
+ * @param paymentItem one representative payment item, including all metadata
+ * @param paymentPerItem payment units required for each product unit
  */
-public record Listing(long id, UUID seller, ItemStack item, int amount, double price) {
+public record Listing(long id, UUID seller, ItemStack item, int amount,
+                      ItemStack paymentItem, int paymentPerItem) {
     public Listing {
         item = item.clone();
+        paymentItem = paymentItem.clone();
     }
 
     @Override
@@ -23,8 +26,8 @@ public record Listing(long id, UUID seller, ItemStack item, int amount, double p
         return item.clone();
     }
 
-    /** Returns the listing's average price for one item. */
-    public double unitPrice() {
-        return price / amount;
+    @Override
+    public ItemStack paymentItem() {
+        return paymentItem.clone();
     }
 }

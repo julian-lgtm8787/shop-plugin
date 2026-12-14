@@ -1,10 +1,10 @@
 gui:
   title: "&8PlayerShop"
   manage-title: "&8Dein Shop"
-  select-title: "&8Item auswählen"
+  select-title: "&8Verkaufs-Item auswählen"
+  currency-title: "&8Zahlungs-Item auswählen"
   size: 54
   offers-per-page: 45
-  currency-symbol: "$"
   sort-default: "price_asc"
   max-offers-per-player: 20
 database:
@@ -20,8 +20,7 @@ messages:
   not-enough-items: "&cDu hast nicht genügend passende Gegenstände."
   invalid-input: "&cUngültige Eingabe."
   cancelled: "&7Aktion abgebrochen."
-  no-economy: "&cEs wurde kein Vault-Economy-Provider gefunden."
-  purchase-success: "&aKauf abgeschlossen: &f{amount}x {item} &afür &f{price}."
+  purchase-success: "&aKauf abgeschlossen: &f{amount}x {item} &afür &f{payment_amount}x {payment_item}."
   purchase-failed: "&cDer Kauf konnte nicht abgeschlossen werden."
   no-results: "&7Keine passenden Angebote gefunden."
   reload: "&aKonfiguration neu geladen."

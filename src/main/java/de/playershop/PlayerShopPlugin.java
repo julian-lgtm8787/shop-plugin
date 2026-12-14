@@ -1,7 +1,5 @@
 package de.playershop;
 
-import net.milkbowl.vault.economy.Economy;
-import net.milkbowl.vault.economy.EconomyResponse;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -21,13 +19,10 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.sql.SQLException;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -54,19 +49,9 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
     private final Map<UUID, Consumer<String>> chatPrompts = new ConcurrentHashMap<>();
     private volatile ShopDatabase database;
     private volatile boolean databaseReady;
-    private Economy economy;
-
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        RegisteredServiceProvider<Economy> registration =
-                getServer().getServicesManager().getRegistration(Economy.class);
-        if (registration == null) {
-            getLogger().severe("Vault is installed but no economy provider is registered; disabling PlayerShop.");
-            getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
-        economy = registration.getProvider();
         getServer().getPluginManager().registerEvents(this, this);
         getCommand("shop").setExecutor(this);
         getCommand("shop").setTabCompleter(this);
@@ -296,9 +281,22 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
     }
 
     private void openItemSelector(Player player) {
-        MenuHolder holder = new MenuHolder(MenuType.SELECT_ITEM, 0, null, null);
+        openItemSelection(player, MenuType.SELECT_ITEM, null, 0);
+    }
+
+    private void openCurrencySelector(Player player, ItemStack product, int productAmount) {
+        openItemSelection(player, MenuType.SELECT_CURRENCY, product, productAmount);
+    }
+
+    private void openItemSelection(Player player, MenuType type, ItemStack product, int productAmount) {
+        MenuHolder holder = new MenuHolder(type, 0, null, null);
+        holder.selectedProduct = product == null ? null : product.clone();
+        holder.productAmount = productAmount;
+        String title = type == MenuType.SELECT_CURRENCY
+                ? getConfig().getString("gui.currency-title", "&8Zahlungs-Item auswählen")
+                : getConfig().getString("gui.select-title", "&8Verkaufs-Item auswählen");
         Inventory inventory = Bukkit.createInventory(holder, 54,
-                color(getConfig().getString("gui.select-title", "&8Item auswählen")));
+                color(title));
         holder.inventory = inventory;
         fillControlRow(inventory);
         ItemStack[] contents = player.getInventory().getStorageContents();
@@ -309,8 +307,9 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             inventory.setItem(slot, item.clone());
         }
         addButton(inventory, 49, Material.BARRIER, "&cAbbrechen", "&7Zurück zur Shopverwaltung");
-        addButton(inventory, 50, Material.BOOK, "&fItem auswählen",
-                "&7Wähle eines deiner Items aus", "&7und lege danach Menge und Preis fest.");
+        addButton(inventory, 50, Material.BOOK, type == MenuType.SELECT_CURRENCY
+                        ? "&fZahlungs-Item auswählen" : "&fVerkaufs-Item auswählen",
+                "&7Wähle ein Item aus deinem Inventar.");
         player.openInventory(inventory);
     }
 
@@ -326,21 +325,28 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
                 send(player, "invalid-input");
                 return;
             }
-            prompt(player, "Gesamtpreis für " + amount + " Gegenstand/Gegenstände:", priceText -> {
-                double price;
-                try {
-                    price = Double.parseDouble(priceText.trim().replace(',', '.'));
-                    if (!Double.isFinite(price) || price <= 0) throw new NumberFormatException();
-                } catch (NumberFormatException exception) {
-                    send(player, "invalid-input");
-                    return;
-                }
-                createListing(player, prototype, amount, price);
-            });
+            openCurrencySelector(player, prototype, amount);
         });
     }
 
-    private void createListing(Player player, ItemStack item, int amount, double price) {
+    private void beginCurrencyPrice(Player player, ItemStack product, int productAmount, ItemStack selectedCurrency) {
+        ItemStack paymentItem = selectedCurrency.clone();
+        paymentItem.setAmount(1);
+        prompt(player, "Wie viele " + itemName(paymentItem) + " pro " + itemName(product) + "?", priceText -> {
+            int paymentPerItem;
+            try {
+                paymentPerItem = Integer.parseInt(priceText.trim());
+                if (paymentPerItem <= 0) throw new NumberFormatException();
+            } catch (NumberFormatException exception) {
+                send(player, "invalid-input");
+                return;
+            }
+            createListing(player, product, productAmount, paymentItem, paymentPerItem);
+        });
+    }
+
+    private void createListing(Player player, ItemStack item, int amount,
+                               ItemStack paymentItem, int paymentPerItem) {
         int maxListings = Math.max(1, getConfig().getInt("gui.max-offers-per-player", 20));
         if (!player.hasPermission("playershop.create")) {
             deny(player);
@@ -357,7 +363,7 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         submit(player, db -> {
             if (!db.hasShop(player.getUniqueId())) throw new IllegalStateException("NO_SHOP");
             if (db.countListings(player.getUniqueId()) >= maxListings) throw new IllegalStateException("LIMIT");
-            return db.createListing(player.getUniqueId(), item, amount, price);
+            return db.createListing(player.getUniqueId(), item, amount, paymentItem, paymentPerItem);
         }, id -> {
             send(player, "offer-created");
             if (player.isOnline()) openManage(player, 0);
@@ -392,67 +398,56 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
                     restoreReservation(buyer, reserved, "Du kannst dein eigenes Angebot nicht kaufen.");
                     return;
                 }
-                double price = reserved.price();
-                if (!Double.isFinite(price) || price <= 0 || !economy.isEnabled()) {
+                int paymentAmount;
+                try {
+                    paymentAmount = Math.multiplyExact(reserved.paymentPerItem(), reserved.amount());
+                } catch (ArithmeticException exception) {
                     restoreReservation(buyer, reserved, "purchase-failed");
                     return;
                 }
-                completePurchase(buyer, reserved, price);
+                if (!removeFromInventory(buyer, reserved.paymentItem(), paymentAmount)) {
+                    restoreReservation(buyer, reserved, "not-enough-items");
+                    return;
+                }
+                completePurchase(buyer, reserved, paymentAmount);
             });
         });
     }
 
-    private void completePurchase(Player buyer, Listing listing, double price) {
-        EconomyResponse withdrawal;
-        try {
-            withdrawal = economy.withdrawPlayer(buyer, price);
-        } catch (RuntimeException exception) {
-            getLogger().log(Level.SEVERE, "Economy provider threw while charging a buyer.", exception);
-            restoreReservation(buyer, listing, "purchase-failed");
+    private void completePurchase(Player buyer, Listing listing, int paymentAmount) {
+        Player seller = Bukkit.getPlayer(listing.seller());
+        if (seller != null) {
+            deliverItems(seller, listing.paymentItem(), paymentAmount);
+            finishPurchase(buyer, listing, paymentAmount);
             return;
         }
-        if (!withdrawal.transactionSuccess()) {
-            restoreReservation(buyer, listing, "purchase-failed");
-            return;
-        }
-        EconomyResponse deposit;
-        try {
-            OfflinePlayer seller = Bukkit.getOfflinePlayer(listing.seller());
-            deposit = economy.depositPlayer(seller, price);
-        } catch (RuntimeException exception) {
-            getLogger().log(Level.SEVERE, "Economy provider threw while paying a seller.", exception);
-            refundAndRestore(buyer, listing, price);
-            return;
-        }
-        if (!deposit.transactionSuccess()) {
-            refundAndRestore(buyer, listing, price);
-            return;
-        }
-
-        deliverItems(buyer, listing.item(), listing.amount());
         submit(buyer, db -> {
-            db.completeSale(listing.seller(), listing.amount(), price);
+            db.storeMail(listing.seller(), listing.paymentItem(), paymentAmount);
             return null;
-        }, ignored -> {});
-        String itemName = itemName(listing.item());
-        send(buyer, "purchase-success", Map.of(
-                "amount", Integer.toString(listing.amount()),
-                "item", itemName,
-                "price", formatMoney(price)));
+        }, ignored -> {
+            Player onlineSeller = Bukkit.getPlayer(listing.seller());
+            if (onlineSeller != null) claimMailWhenReady(onlineSeller, 0);
+            finishPurchase(buyer, listing, paymentAmount);
+        }, exception -> {
+            getLogger().log(Level.SEVERE, "Could not persist item payment for seller " + listing.seller(), exception);
+            deliverItems(buyer.getUniqueId(), listing.paymentItem(), paymentAmount);
+            restoreReservation(buyer, listing, "purchase-failed");
+        });
     }
 
-    private void refundAndRestore(Player buyer, Listing listing, double price) {
-        try {
-            EconomyResponse refund = economy.depositPlayer(buyer, price);
-            if (!refund.transactionSuccess()) {
-                getLogger().severe("CRITICAL: Could not refund " + price + " to buyer " + buyer.getUniqueId()
-                        + " after seller payment failed.");
-            }
-        } catch (RuntimeException exception) {
-            getLogger().log(Level.SEVERE, "CRITICAL: Economy provider threw while refunding buyer "
-                    + buyer.getUniqueId() + ".", exception);
+    private void finishPurchase(Player buyer, Listing listing, int paymentAmount) {
+        deliverItems(buyer.getUniqueId(), listing.item(), listing.amount());
+        submit(buyer, db -> {
+            db.completeSale(listing.seller(), listing.amount());
+            return null;
+        }, ignored -> {});
+        if (buyer.isOnline()) {
+            send(buyer, "purchase-success", Map.of(
+                    "amount", Integer.toString(listing.amount()),
+                    "item", itemName(listing.item()),
+                    "payment_amount", Integer.toString(paymentAmount),
+                    "payment_item", itemName(listing.paymentItem())));
         }
-        restoreReservation(buyer, listing, "purchase-failed");
     }
 
     private void restoreReservation(Player player, Listing listing, String message) {
@@ -463,7 +458,7 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
                 Player seller = Bukkit.getPlayer(listing.seller());
                 if (seller != null) claimMailWhenReady(seller, 0);
             }
-            if (message.equals("purchase-failed")) send(player, message);
+            if (message.equals("purchase-failed") || message.equals("not-enough-items")) send(player, message);
             else player.sendMessage(color("&c" + message));
         }, exception -> {
             getLogger().log(Level.SEVERE, "CRITICAL: Could not restore reserved listing " + listing.id(), exception);
@@ -493,8 +488,8 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         lore.add(color("&7Verkäufer: &f" + sellerName(listing.seller())));
         lore.add(color("&7Auf Lager: &f" + listing.amount() + " Stück"));
         lore.add(color("&8&m--------------------"));
-        lore.add(color("&7Gesamtpreis: &a" + formatMoney(listing.price())));
-        lore.add(color("&7Einzelpreis: &a" + formatMoney(listing.unitPrice())));
+        lore.add(color("&7Preis pro Stück: &a" + listing.paymentPerItem() + "x "
+                + itemName(listing.paymentItem())));
         lore.add(color("&eLinksklick: &fKaufen"));
         lore.add(color("&8Du wählst danach die Menge."));
         meta.setLore(lore);
@@ -504,14 +499,19 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
 
     private void handleMenuClick(Player player, MenuHolder holder, int slot) {
         switch (holder.type) {
-            case SELECT_ITEM -> {
+            case SELECT_ITEM, SELECT_CURRENCY -> {
                 if (slot == 49) {
-                    player.closeInventory();
+                    openManage(player, 0);
                     send(player, "cancelled");
                     return;
                 }
                 ItemStack selected = holder.items.get(slot);
-                if (selected != null) beginListing(player, selected);
+                if (selected == null) return;
+                if (holder.type == MenuType.SELECT_ITEM) {
+                    beginListing(player, selected);
+                } else {
+                    beginCurrencyPrice(player, holder.selectedProduct, holder.productAmount, selected);
+                }
             }
             case MARKET -> {
                 if (holder.listings.containsKey(slot)) {
@@ -711,11 +711,6 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         return true;
     }
 
-    private String formatMoney(double amount) {
-        DecimalFormat format = new DecimalFormat("0.##", DecimalFormatSymbols.getInstance(Locale.US));
-        return format.format(amount) + getConfig().getString("gui.currency-symbol", "$");
-    }
-
     private String sellerName(UUID id) {
         OfflinePlayer player = Bukkit.getOfflinePlayer(id);
         return player.getName() == null ? id.toString().substring(0, 8) : player.getName();
@@ -734,9 +729,9 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
 
     private static String sortLabel(String sort) {
         return switch (sort) {
-            case "price_desc" -> "Preis absteigend";
+            case "price_desc" -> "Zahlungsmenge absteigend";
             case "newest" -> "Neueste";
-            default -> "Preis aufsteigend";
+            default -> "Zahlungsmenge aufsteigend";
         };
     }
 
@@ -779,7 +774,7 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         return List.of();
     }
 
-    private enum MenuType { MARKET, MANAGE, SELECT_ITEM }
+    private enum MenuType { MARKET, MANAGE, SELECT_ITEM, SELECT_CURRENCY }
 
     private static final class MenuHolder implements InventoryHolder {
         private final MenuType type;
@@ -788,6 +783,8 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         private final String sort;
         private final Map<Integer, Long> listings = new HashMap<>();
         private final Map<Integer, ItemStack> items = new HashMap<>();
+        private ItemStack selectedProduct;
+        private int productAmount;
         private Inventory inventory;
 
         private MenuHolder(MenuType type, int page, String search, String sort) {
