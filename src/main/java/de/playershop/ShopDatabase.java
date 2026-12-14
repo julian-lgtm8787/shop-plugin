@@ -177,26 +177,91 @@ public final class ShopDatabase implements AutoCloseable {
         }
     }
 
-    /** Loads active offers, optionally filtered by seller and product item search text. */
-    public List<Listing> getListings(UUID seller, String search, String sort) throws SQLException {
+    /**
+     * Loads a single page of offers. Searches stream candidate rows rather than retaining
+     * the whole marketplace in memory.
+     */
+    public ListingPage getListingsPage(UUID seller, String search, String sort,
+                                       int requestedPage, int pageSize) throws SQLException {
+        if (requestedPage < 0 || pageSize < 1) throw new IllegalArgumentException("Invalid page bounds");
         String order = switch (sort) {
             case "price_desc" -> "payment_per_item DESC, id ASC";
             case "newest" -> "created_at DESC, id DESC";
             default -> "payment_per_item ASC, id ASC";
         };
-        String sql = "SELECT id,seller,item,amount,payment_item,payment_per_item FROM listings WHERE amount>0"
-                + (seller == null ? "" : " AND seller=?") + " ORDER BY " + order;
-        List<Listing> listings = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+        String baseSql = "SELECT id,seller,item,amount,payment_item,payment_per_item FROM listings WHERE amount>0"
+                + (seller == null ? "" : " AND seller=?");
+        long offset = (long) requestedPage * pageSize;
+        if (search == null || search.isBlank()) {
+            long total = countMatchingListings(seller);
+            int actualPage = boundedPage(requestedPage, total, pageSize);
+            List<Listing> listings = new ArrayList<>();
+            try (PreparedStatement statement = connection.prepareStatement(baseSql + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?")) {
+                int parameter = 1;
+                if (seller != null) statement.setString(parameter++, seller.toString());
+                statement.setInt(parameter++, pageSize);
+                statement.setLong(parameter, (long) actualPage * pageSize);
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next()) listings.add(readListing(result));
+                }
+            }
+            return new ListingPage(listings, total, actualPage);
+        }
+
+        List<Listing> page = new ArrayList<>(pageSize);
+        long matches = 0;
+        try (PreparedStatement statement = connection.prepareStatement(baseSql + " ORDER BY " + order)) {
             if (seller != null) statement.setString(1, seller.toString());
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
                     Listing listing = readListing(result);
-                    if (search == null || matches(listing.item(), search)) listings.add(listing);
+                    if (!matches(listing.item(), search)) continue;
+                    if (matches >= offset && page.size() < pageSize) page.add(listing);
+                    matches++;
                 }
             }
         }
-        return listings;
+        int actualPage = boundedPage(requestedPage, matches, pageSize);
+        if (actualPage != requestedPage) {
+            page.clear();
+            long start = (long) actualPage * pageSize;
+            long index = 0;
+            try (PreparedStatement statement = connection.prepareStatement(baseSql + " ORDER BY " + order)) {
+                if (seller != null) statement.setString(1, seller.toString());
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next() && page.size() < pageSize) {
+                        Listing listing = readListing(result);
+                        if (!matches(listing.item(), search)) continue;
+                        if (index++ >= start) page.add(listing);
+                    }
+                }
+            }
+        }
+        return new ListingPage(page, matches, actualPage);
+    }
+
+    private long countMatchingListings(UUID seller) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM listings WHERE amount>0" + (seller == null ? "" : " AND seller=?");
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            if (seller != null) statement.setString(1, seller.toString());
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) throw new SQLException("Could not count listings");
+                return result.getLong(1);
+            }
+        }
+    }
+
+    private static int boundedPage(int requestedPage, long total, int pageSize) {
+        long maxPage = Math.max(0, (total - 1) / pageSize);
+        return (int) Math.min(requestedPage, maxPage);
+    }
+
+    /** One bounded result page and its total match count. */
+    public record ListingPage(List<Listing> listings, long total, int page) {
+        public ListingPage {
+            listings = List.copyOf(listings);
+        }
     }
 
     public Listing findListing(long id) throws SQLException {

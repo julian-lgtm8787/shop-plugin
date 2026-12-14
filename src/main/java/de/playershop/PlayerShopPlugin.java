@@ -184,20 +184,19 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
     }
 
     private void openMain(Player player, int page, String search, String sort) {
-        submit(player, db -> db.getListings(null, search, sort), listings -> {
-            int size = validGuiSize(getConfig().getInt("gui.size", 54));
-            int contentSlots = size - 9;
-            int perPage = Math.max(1, Math.min(contentSlots, getConfig().getInt("gui.offers-per-page", 45)));
-            int maxPage = Math.max(0, (listings.size() - 1) / perPage);
-            int currentPage = Math.max(0, Math.min(page, maxPage));
+        int size = validGuiSize(getConfig().getInt("gui.size", 54));
+        int contentSlots = size - 9;
+        int perPage = Math.max(1, Math.min(contentSlots, getConfig().getInt("gui.offers-per-page", 45)));
+        submit(player, db -> db.getListingsPage(null, search, sort, Math.max(0, page), perPage), result -> {
+            int currentPage = result.page();
+            int maxPage = maxPage(result.total(), perPage);
             MenuHolder holder = new MenuHolder(MenuType.MARKET, currentPage, search, sort);
             Inventory inventory = Bukkit.createInventory(holder, size,
                     color(getConfig().getString("gui.title", "&8PlayerShop")));
             holder.inventory = inventory;
             fillControlRow(inventory);
-            for (int i = currentPage * perPage; i < Math.min(listings.size(), (currentPage + 1) * perPage); i++) {
-                Listing listing = listings.get(i);
-                int slot = i - currentPage * perPage;
+            for (int slot = 0; slot < result.listings().size(); slot++) {
+                Listing listing = result.listings().get(slot);
                 holder.listings.put(slot, listing.id());
                 inventory.setItem(slot, listingIcon(listing));
             }
@@ -205,7 +204,7 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             addButton(inventory, controls, currentPage > 0 ? Material.ARROW : Material.GRAY_STAINED_GLASS_PANE,
                     currentPage > 0 ? "&eVorherige Seite" : "&7Erste Seite");
             addButton(inventory, controls + 2, Material.PAPER, "&eSeite " + (currentPage + 1) + "/" + (maxPage + 1),
-                    "&7Angebote: &f" + listings.size());
+                    "&7Treffer insgesamt: &f" + result.total());
             addButton(inventory, controls + 4, Material.EMERALD, "&aMein Shop verwalten",
                     "&7Eigene Angebote anzeigen", "&7Angebote erstellen oder entfernen");
             addButton(inventory, controls + 5, Material.HOPPER, "&6Sortierung", "&7Aktuell: &f" + sortLabel(sort),
@@ -220,7 +219,7 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             addButton(inventory, controls + 8, Material.BOOK, "&fPlayerShop",
                     "&7Klicke auf ein Angebot, um Details zu sehen",
                     "&7und eine Kaufmenge auszuwählen.");
-            if (listings.isEmpty()) {
+            if (result.total() == 0) {
                 addButton(inventory, Math.min(22, controls - 1), Material.BARREL,
                         search == null ? "&7Noch keine Angebote" : "&7Keine Treffer",
                         search == null ? "&8Erstelle einen Shop mit &f/shop create"
@@ -231,26 +230,25 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
     }
 
     private void openManage(Player player, int page) {
+        int size = validGuiSize(getConfig().getInt("gui.size", 54));
+        int perPage = size - 9;
         submit(player, db -> {
             if (!db.hasShop(player.getUniqueId())) return null;
-            return db.getListings(player.getUniqueId(), null, "newest");
-        }, listings -> {
-            if (listings == null) {
+            return db.getListingsPage(player.getUniqueId(), null, "newest", Math.max(0, page), perPage);
+        }, result -> {
+            if (result == null) {
                 send(player, "no-shop");
                 return;
             }
-            int size = validGuiSize(getConfig().getInt("gui.size", 54));
-            int perPage = size - 9;
-            int maxPage = Math.max(0, (listings.size() - 1) / perPage);
-            int currentPage = Math.max(0, Math.min(page, maxPage));
+            int maxPage = maxPage(result.total(), perPage);
+            int currentPage = result.page();
             MenuHolder holder = new MenuHolder(MenuType.MANAGE, currentPage, null, null);
             Inventory inventory = Bukkit.createInventory(holder, size,
                     color(getConfig().getString("gui.manage-title", "&8Dein Shop")));
             holder.inventory = inventory;
             fillControlRow(inventory);
-            for (int i = currentPage * perPage; i < Math.min(listings.size(), (currentPage + 1) * perPage); i++) {
-                Listing listing = listings.get(i);
-                int slot = i - currentPage * perPage;
+            for (int slot = 0; slot < result.listings().size(); slot++) {
+                Listing listing = result.listings().get(slot);
                 holder.listings.put(slot, listing.id());
                 ItemStack icon = listingIcon(listing);
                 ItemMeta meta = icon.getItemMeta();
@@ -263,7 +261,7 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             int controls = size - 9;
             addButton(inventory, controls, Material.ARROW, "&eZum Markt");
             addButton(inventory, controls + 2, Material.PAPER, "&eSeite " + (currentPage + 1) + "/" + (maxPage + 1),
-                    "&7Aktive Angebote: &f" + listings.size());
+                    "&7Aktive Angebote: &f" + result.total());
             addButton(inventory, controls + 3, currentPage > 0 ? Material.ARROW : Material.GRAY_STAINED_GLASS_PANE,
                     currentPage > 0 ? "&eVorherige Seite" : "&7Erste Seite");
             addButton(inventory, controls + 4, Material.CHEST, "&aAngebot erstellen",
@@ -273,7 +271,7 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
                     currentPage < maxPage ? "&eNächste Seite" : "&7Letzte Seite");
             addButton(inventory, controls + 8, Material.BOOK, "&fDein Shop",
                     "&7Klicke ein Angebot an, um es zu entfernen.");
-            if (listings.isEmpty()) {
+            if (result.total() == 0) {
                 addButton(inventory, Math.min(22, controls - 1), Material.CHEST,
                         "&7Noch keine Angebote", "&8Nutze &fAngebot erstellen&8, um zu starten.");
             }
@@ -878,6 +876,11 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             case "newest" -> "Neueste";
             default -> "Zahlungsmenge aufsteigend";
         };
+    }
+
+    private static int maxPage(long total, int pageSize) {
+        long pages = Math.max(0, (total - 1) / pageSize);
+        return (int) Math.min(Integer.MAX_VALUE, pages);
     }
 
     private static int validGuiSize(int requested) {

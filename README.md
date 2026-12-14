@@ -60,6 +60,9 @@ When upgrading from the earlier Vault-based build, existing listings are removed
 escrowed products are sent to the owners' pending item deliveries; old money prices cannot
 be converted into item prices automatically.
 
+Marketplace and shop-management screens load only the requested page from SQLite. Item
+searches scan candidates asynchronously and retain only the matching page in memory.
+
 The GUI size must be a chest size from 27 to 54 slots in increments of 9. Invalid values
 fall back to 54. Marketplace inventory controls use the final row; the configured
 `offers-per-page` value is capped to the remaining slots. Item prices must be whole numbers
