@@ -492,11 +492,12 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         Player seller = Bukkit.getPlayer(listing.seller());
         if (seller != null) {
             deliverItems(seller, listing.paymentItem(), paymentAmount);
+            sendPaymentNotice(seller, listing.paymentItem(), paymentAmount, buyer.getName());
             finishPurchase(buyer, listing, paymentAmount);
             return;
         }
         submit(buyer, db -> {
-            db.storeMail(listing.seller(), listing.paymentItem(), paymentAmount);
+            db.storePaymentMail(listing.seller(), listing.paymentItem(), paymentAmount, buyer.getName());
             return null;
         }, ignored -> {
             Player onlineSeller = Bukkit.getPlayer(listing.seller());
@@ -732,10 +733,26 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             return;
         }
         submit(player, db -> db.claimMail(player.getUniqueId()), mail -> {
-            for (ShopDatabase.MailItem item : mail) deliverItems(player, item.item(), item.amount());
-            if (!mail.isEmpty()) player.sendMessage(color("&aDu hast " + mail.size()
-                    + " ausstehende Rückgabe(n) erhalten."));
+            int returnedItems = 0;
+            for (ShopDatabase.MailItem item : mail) {
+                deliverItems(player, item.item(), item.amount());
+                if ("PAYMENT".equals(item.type())) {
+                    sendPaymentNotice(player, item.item(), item.amount(), item.sender());
+                } else {
+                    returnedItems++;
+                }
+            }
+            if (returnedItems > 0) {
+                player.sendMessage(color("&aDu hast " + returnedItems + " ausstehende Rückgabe(n) erhalten."));
+            }
         });
+    }
+
+    private void sendPaymentNotice(Player seller, ItemStack paymentItem, int amount, String buyerName) {
+        send(seller, "payment-received", Map.of(
+                "amount", Integer.toString(amount),
+                "item", itemName(paymentItem),
+                "buyer", buyerName));
     }
 
     private void prompt(Player player, String message, Consumer<String> callback) {

@@ -43,9 +43,21 @@ public final class ShopDatabase implements AutoCloseable {
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         player TEXT NOT NULL,
                         item BLOB NOT NULL,
-                        amount INTEGER NOT NULL CHECK(amount > 0)
+                        amount INTEGER NOT NULL CHECK(amount > 0),
+                        mail_type TEXT NOT NULL DEFAULT 'RETURN',
+                        sender TEXT NOT NULL DEFAULT 'PlayerShop'
                     )
                     """);
+        }
+        if (!hasColumn("item_mail", "mail_type")) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE item_mail ADD COLUMN mail_type TEXT NOT NULL DEFAULT 'RETURN'");
+            }
+        }
+        if (!hasColumn("item_mail", "sender")) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE item_mail ADD COLUMN sender TEXT NOT NULL DEFAULT 'PlayerShop'");
+            }
         }
         if (!tableExists("listings")) {
             createListingsTable();
@@ -380,6 +392,18 @@ public final class ShopDatabase implements AutoCloseable {
         }
     }
 
+    /** Stores payment items for an offline seller and remembers who paid them. */
+    public void storePaymentMail(UUID player, ItemStack item, int amount, String sender) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO item_mail(player,item,amount,mail_type,sender) VALUES(?,?,?,'PAYMENT',?)")) {
+            statement.setString(1, player.toString());
+            statement.setBytes(2, item.serializeAsBytes());
+            statement.setInt(3, amount);
+            statement.setString(4, sender);
+            statement.executeUpdate();
+        }
+    }
+
     /** Atomically removes and returns all pending item deliveries for a player. */
     public List<MailItem> claimMail(UUID player) throws SQLException {
         connection.setAutoCommit(false);
@@ -387,13 +411,14 @@ public final class ShopDatabase implements AutoCloseable {
             List<MailItem> mail = new ArrayList<>();
             List<Long> ids = new ArrayList<>();
             try (PreparedStatement select = connection.prepareStatement(
-                    "SELECT id,item,amount FROM item_mail WHERE player=? ORDER BY id")) {
+                    "SELECT id,item,amount,mail_type,sender FROM item_mail WHERE player=? ORDER BY id")) {
                 select.setString(1, player.toString());
                 try (ResultSet result = select.executeQuery()) {
                     while (result.next()) {
                         ids.add(result.getLong("id"));
                         mail.add(new MailItem(ItemStack.deserializeBytes(result.getBytes("item")),
-                                result.getInt("amount")));
+                                result.getInt("amount"), result.getString("mail_type"),
+                                result.getString("sender")));
                     }
                 }
             }
@@ -499,7 +524,7 @@ public final class ShopDatabase implements AutoCloseable {
     }
 
     /** Items awaiting delivery when their owner next joins. */
-    public record MailItem(ItemStack item, int amount) {
+    public record MailItem(ItemStack item, int amount, String type, String sender) {
         public MailItem {
             item = item.clone();
         }

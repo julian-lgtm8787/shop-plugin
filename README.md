@@ -73,3 +73,5 @@ unit on each offer. The listing setup uses GUI controls for quantity adjustments
 screen, and explicit confirmation before escrow. Its control row keeps paging, active
 search, sorting, and shop management visible; the shop and item-selection screens use the
 same layout. Empty searches and empty shops show an in-GUI hint instead of relying on a chat message.
+Sellers receive a configurable chat notification when payment items arrive. If they were
+offline, the notification is sent when the stored payment is delivered after they join.

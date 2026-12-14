@@ -24,6 +24,7 @@ messages:
   invalid-input: "&cUngültige Eingabe."
   cancelled: "&7Aktion abgebrochen."
   purchase-success: "&aKauf abgeschlossen: &f{amount}x {item} &afür &f{payment_amount}x {payment_item}."
+  payment-received: "&aDu hast &f{amount}x {item} &aals Shop-Zahlung von &f{buyer} &aerhalten."
   purchase-failed: "&cDer Kauf konnte nicht abgeschlossen werden."
   no-results: "&7Keine passenden Angebote gefunden."
   reload: "&aKonfiguration neu geladen."
