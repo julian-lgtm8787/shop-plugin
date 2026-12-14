@@ -265,7 +265,7 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             addButton(inventory, controls + 3, currentPage > 0 ? Material.ARROW : Material.GRAY_STAINED_GLASS_PANE,
                     currentPage > 0 ? "&eVorherige Seite" : "&7Erste Seite");
             addButton(inventory, controls + 4, Material.CHEST, "&aAngebot erstellen",
-                    "&7Wähle ein Item aus deinem Inventar",
+                    "&7Wähle ein Item aus allen Minecraft-Items",
                     "&7Danach wählst du Item und Menge als Bezahlung.");
             addButton(inventory, controls + 7, currentPage < maxPage ? Material.ARROW : Material.GRAY_STAINED_GLASS_PANE,
                     currentPage < maxPage ? "&eNächste Seite" : "&7Letzte Seite");
@@ -280,15 +280,29 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
     }
 
     private void openItemSelector(Player player) {
-        openItemSelection(player, MenuType.SELECT_ITEM, null, 0);
+        openItemSelection(player, MenuType.SELECT_ITEM, null, 0, 0, null);
     }
 
     private void openCurrencySelector(Player player, ItemStack product, int productAmount) {
-        openItemSelection(player, MenuType.SELECT_CURRENCY, product, productAmount);
+        openItemSelection(player, MenuType.SELECT_CURRENCY, product, productAmount, 0, null);
     }
 
-    private void openItemSelection(Player player, MenuType type, ItemStack product, int productAmount) {
-        MenuHolder holder = new MenuHolder(type, 0, null, null);
+    private void openItemSelection(Player player, MenuType type, ItemStack product, int productAmount,
+                                   int page, String search) {
+        String normalizedSearch = search == null ? null : search.trim().toLowerCase(Locale.ROOT);
+        List<Material> materials = Arrays.stream(Material.values())
+                .filter(material -> material.isItem() && !material.isAir())
+                .filter(material -> normalizedSearch == null || normalizedSearch.isEmpty()
+                        || material.name().toLowerCase(Locale.ROOT).contains(normalizedSearch)
+                        || material.name().toLowerCase(Locale.ROOT).replace('_', ' ').contains(normalizedSearch))
+                .sorted((left, right) -> left.name().compareTo(right.name()))
+                .toList();
+        int perPage = 45;
+        int currentPage = Math.max(0, Math.min(page, maxPage(materials.size(), perPage)));
+        int start = currentPage * perPage;
+        int end = Math.min(materials.size(), start + perPage);
+
+        MenuHolder holder = new MenuHolder(type, currentPage, normalizedSearch, null);
         holder.selectedProduct = product == null ? null : product.clone();
         holder.productAmount = productAmount;
         String title = type == MenuType.SELECT_CURRENCY
@@ -298,21 +312,44 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
                 color(title));
         holder.inventory = inventory;
         fillControlRow(inventory);
-        ItemStack[] contents = player.getInventory().getStorageContents();
-        for (int slot = 0; slot < Math.min(45, contents.length); slot++) {
-            ItemStack item = contents[slot];
-            if (item == null || item.getType().isAir()) continue;
+        for (int index = start; index < end; index++) {
+            int slot = index - start;
+            Material material = materials.get(index);
+            ItemStack item = new ItemStack(material);
+            if (type == MenuType.SELECT_ITEM) {
+                int available = countSimilarItems(player, item);
+                setLore(item, List.of("&7Im Inventar: &f" + available,
+                        available > 0 ? "&eKlicke zum Auswählen" : "&cNicht im Inventar"));
+            } else {
+                setLore(item, List.of("&7Als Zahlungs-Item verwenden",
+                        "&eKlicke zum Auswählen"));
+            }
             holder.items.put(slot, item.clone());
             inventory.setItem(slot, item.clone());
         }
         addButton(inventory, 45, Material.ARROW, type == MenuType.SELECT_CURRENCY
                 ? "&eZurück zur Verkaufsmenge" : "&eZurück zur Verwaltung");
+        addButton(inventory, 46, currentPage > 0 ? Material.ARROW : Material.GRAY_STAINED_GLASS_PANE,
+                currentPage > 0 ? "&eVorherige Seite" : "&7Erste Seite");
+        addButton(inventory, 47, Material.PAPER, "&eSeite " + (currentPage + 1) + "/" + (maxPage(materials.size(), perPage) + 1),
+                "&7Items gefunden: &f" + materials.size(),
+                normalizedSearch == null || normalizedSearch.isEmpty()
+                        ? "&7Filter: &fAlle Items"
+                        : "&7Filter: &f" + normalizedSearch);
+        addButton(inventory, 48, currentPage < maxPage(materials.size(), perPage) ? Material.ARROW : Material.GRAY_STAINED_GLASS_PANE,
+                currentPage < maxPage(materials.size(), perPage) ? "&eNächste Seite" : "&7Letzte Seite");
         addButton(inventory, 49, Material.BARRIER, "&cAbbrechen", "&7Zurück zur Shopverwaltung");
         addButton(inventory, 50, Material.BOOK, "&fItem auswählen",
-                "&7Klicke auf einen Gegenstand", "&7aus deinem Inventar.");
-        if (holder.items.isEmpty()) {
-            addButton(inventory, 22, Material.BARRIER, "&cKeine Items verfügbar",
-                    "&7Lege zuerst passende Items in dein Inventar.");
+                "&7Wähle einen Gegenstand", "&7aus allen Minecraft-Items.");
+        addButton(inventory, 51, Material.COMPASS, "&bItems durchsuchen",
+                "&7Nach Name oder Material-Key filtern");
+        if (normalizedSearch != null && !normalizedSearch.isEmpty()) {
+            addButton(inventory, 52, Material.BARRIER, "&cSuche zurücksetzen",
+                    "&7Alle Items erneut anzeigen");
+        }
+        if (materials.isEmpty()) {
+            addButton(inventory, 22, Material.BARRIER, "&cKeine Items gefunden",
+                    "&7Versuche einen anderen Suchbegriff");
         }
         player.openInventory(inventory);
     }
@@ -583,6 +620,27 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
                     } else {
                         openManage(player, 0);
                     }
+                    return;
+                }
+                if (slot == 46) {
+                    openItemSelection(player, holder.type, holder.selectedProduct, holder.productAmount,
+                            holder.page - 1, holder.search);
+                    return;
+                }
+                if (slot == 48) {
+                    openItemSelection(player, holder.type, holder.selectedProduct, holder.productAmount,
+                            holder.page + 1, holder.search);
+                    return;
+                }
+                if (slot == 51) {
+                    prompt(player, "Gib einen Itemnamen oder Material-Key ein:", input ->
+                            openItemSelection(player, holder.type, holder.selectedProduct,
+                                    holder.productAmount, 0, input));
+                    return;
+                }
+                if (slot == 52) {
+                    openItemSelection(player, holder.type, holder.selectedProduct,
+                            holder.productAmount, 0, null);
                     return;
                 }
                 if (slot == 49) {
