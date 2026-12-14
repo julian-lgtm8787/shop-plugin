@@ -307,43 +307,118 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             holder.items.put(slot, item.clone());
             inventory.setItem(slot, item.clone());
         }
+        addButton(inventory, 45, Material.ARROW, type == MenuType.SELECT_CURRENCY
+                ? "&eZurück zur Verkaufsmenge" : "&eZurück zur Verwaltung");
         addButton(inventory, 49, Material.BARRIER, "&cAbbrechen", "&7Zurück zur Shopverwaltung");
-        addButton(inventory, 50, Material.BOOK, type == MenuType.SELECT_CURRENCY
-                        ? "&fZahlungs-Item auswählen" : "&fVerkaufs-Item auswählen",
-                "&7Wähle ein Item aus deinem Inventar.");
+        addButton(inventory, 50, Material.BOOK, "&fItem auswählen",
+                "&7Klicke auf einen Gegenstand", "&7aus deinem Inventar.");
+        if (holder.items.isEmpty()) {
+            addButton(inventory, 22, Material.BARRIER, "&cKeine Items verfügbar",
+                    "&7Lege zuerst passende Items in dein Inventar.");
+        }
         player.openInventory(inventory);
     }
 
-    private void beginListing(Player player, ItemStack selected) {
-        ItemStack prototype = selected.clone();
-        prototype.setAmount(1);
-        prompt(player, "Menge zum Verkaufen (max. " + selected.getAmount() + "):", amountText -> {
-            int amount;
-            try {
-                amount = Integer.parseInt(amountText.trim());
-                if (amount < 1 || amount > selected.getAmount()) throw new NumberFormatException();
-            } catch (NumberFormatException exception) {
-                send(player, "invalid-input");
-                return;
-            }
-            openCurrencySelector(player, prototype, amount);
-        });
+    private void openQuantityMenu(Player player, MenuType type, ItemStack product, int productAmount,
+                                  ItemStack paymentItem, int value, int maximum) {
+        MenuHolder holder = new MenuHolder(type, 0, null, null);
+        holder.selectedProduct = product.clone();
+        holder.productAmount = productAmount;
+        holder.paymentItem = paymentItem == null ? null : paymentItem.clone();
+        holder.quantity = Math.max(1, Math.min(value, maximum));
+        holder.maximum = maximum;
+        String title = type == MenuType.PRODUCT_AMOUNT
+                ? getConfig().getString("gui.product-amount-title", "&8Verkaufsmenge")
+                : getConfig().getString("gui.payment-amount-title", "&8Zahlungsmenge");
+        Inventory inventory = Bukkit.createInventory(holder, 54, color(title));
+        holder.inventory = inventory;
+        fillControlRow(inventory);
+        ItemStack display = (type == MenuType.PRODUCT_AMOUNT ? product : paymentItem).clone();
+        display.setAmount(Math.max(1, Math.min(display.getMaxStackSize(), holder.quantity)));
+        setLore(display, List.of(type == MenuType.PRODUCT_AMOUNT
+                ? "&7Menge im Angebot: &f" + holder.quantity + " / " + maximum
+                : "&7Zahlung pro Verkaufsstück: &f" + holder.quantity));
+        inventory.setItem(13, display);
+        addButton(inventory, 19, Material.REDSTONE, "&c-64");
+        addButton(inventory, 20, Material.REDSTONE, "&c-16");
+        addButton(inventory, 21, Material.REDSTONE, "&c-1");
+        addButton(inventory, 22, Material.PAPER, "&eMenge: &f" + holder.quantity,
+                "&7Minimum: &f1", "&7Maximum: &f" + maximum);
+        addButton(inventory, 23, Material.EMERALD, "&a+1");
+        addButton(inventory, 24, Material.EMERALD, "&a+16");
+        addButton(inventory, 25, Material.EMERALD, "&a+64");
+        addButton(inventory, 31, Material.HOPPER, "&6Maximum verwenden",
+                "&7Auf &f" + maximum + " &7setzen");
+        addButton(inventory, 45, Material.ARROW, "&eZurück");
+        addButton(inventory, 49, Material.LIME_DYE,
+                type == MenuType.PRODUCT_AMOUNT ? "&aZahlungs-Item wählen" : "&aWeiter zur Bestätigung");
+        addButton(inventory, 53, Material.BARRIER, "&cAbbrechen");
+        player.openInventory(inventory);
     }
 
-    private void beginCurrencyPrice(Player player, ItemStack product, int productAmount, ItemStack selectedCurrency) {
-        ItemStack paymentItem = selectedCurrency.clone();
-        paymentItem.setAmount(1);
-        prompt(player, "Wie viele " + itemName(paymentItem) + " pro " + itemName(product) + "?", priceText -> {
-            int paymentPerItem;
-            try {
-                paymentPerItem = Integer.parseInt(priceText.trim());
-                if (paymentPerItem <= 0) throw new NumberFormatException();
-            } catch (NumberFormatException exception) {
-                send(player, "invalid-input");
-                return;
-            }
-            createListing(player, product, productAmount, paymentItem, paymentPerItem);
-        });
+    private void openListingConfirmation(Player player, ItemStack product, int productAmount,
+                                         ItemStack paymentItem, int paymentPerItem) {
+        MenuHolder holder = new MenuHolder(MenuType.CONFIRM_LISTING, 0, null, null);
+        holder.selectedProduct = product.clone();
+        holder.productAmount = productAmount;
+        holder.paymentItem = paymentItem.clone();
+        holder.quantity = paymentPerItem;
+        Inventory inventory = Bukkit.createInventory(holder, 54,
+                color(getConfig().getString("gui.confirm-title", "&8Angebot bestätigen")));
+        holder.inventory = inventory;
+        fillControlRow(inventory);
+
+        ItemStack productIcon = product.clone();
+        productIcon.setAmount(Math.min(productIcon.getMaxStackSize(), productAmount));
+        setLore(productIcon, List.of("&7Du verkaufst", "&f" + productAmount + "x " + itemName(product)));
+        inventory.setItem(20, productIcon);
+        ItemStack paymentIcon = paymentItem.clone();
+        paymentIcon.setAmount(Math.min(paymentIcon.getMaxStackSize(), paymentPerItem));
+        setLore(paymentIcon, List.of("&7Du erhältst pro Stück",
+                "&f" + paymentPerItem + "x " + itemName(paymentItem),
+                "&7Gesamt: &f" + (long) productAmount * paymentPerItem + "x"));
+        inventory.setItem(24, paymentIcon);
+        addButton(inventory, 22, Material.WRITABLE_BOOK, "&eAngebotsübersicht",
+                "&7Verkauf: &f" + productAmount + "x " + itemName(product),
+                "&7Bezahlung je Stück: &f" + paymentPerItem + "x " + itemName(paymentItem),
+                "&7Gesamt bei Verkauf: &f" + (long) productAmount * paymentPerItem + "x "
+                        + itemName(paymentItem));
+        addButton(inventory, 45, Material.ARROW, "&eZahlung ändern");
+        addButton(inventory, 49, Material.LIME_DYE, "&aAngebot veröffentlichen",
+                "&7Die Verkaufs-Items werden jetzt reserviert.");
+        addButton(inventory, 53, Material.BARRIER, "&cAbbrechen");
+        player.openInventory(inventory);
+    }
+
+    private void setLore(ItemStack item, List<String> lore) {
+        ItemMeta meta = item.getItemMeta();
+        List<String> combined = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
+        if (!combined.isEmpty()) combined.add("");
+        combined.addAll(lore.stream().map(PlayerShopPlugin::color).toList());
+        meta.setLore(combined);
+        item.setItemMeta(meta);
+    }
+
+    private void adjustQuantity(Player player, MenuHolder holder, int slot) {
+        long updated = holder.quantity;
+        switch (slot) {
+            case 19 -> updated -= 64;
+            case 20 -> updated -= 16;
+            case 21 -> updated--;
+            case 23 -> updated++;
+            case 24 -> updated += 16;
+            case 25 -> updated += 64;
+            case 31 -> updated = holder.maximum;
+            default -> { return; }
+        }
+        int quantity = (int) Math.max(1, Math.min(holder.maximum, updated));
+        if (holder.type == MenuType.PRODUCT_AMOUNT) {
+            openQuantityMenu(player, holder.type, holder.selectedProduct, quantity,
+                    null, quantity, holder.maximum);
+        } else {
+            openQuantityMenu(player, holder.type, holder.selectedProduct, holder.productAmount,
+                    holder.paymentItem, quantity, holder.maximum);
+        }
     }
 
     private void createListing(Player player, ItemStack item, int amount,
@@ -501,6 +576,16 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
     private void handleMenuClick(Player player, MenuHolder holder, int slot) {
         switch (holder.type) {
             case SELECT_ITEM, SELECT_CURRENCY -> {
+                if (slot == 45) {
+                    if (holder.type == MenuType.SELECT_CURRENCY) {
+                        openQuantityMenu(player, MenuType.PRODUCT_AMOUNT, holder.selectedProduct,
+                                holder.productAmount, null, holder.productAmount,
+                                countSimilarItems(player, holder.selectedProduct));
+                    } else {
+                        openManage(player, 0);
+                    }
+                    return;
+                }
                 if (slot == 49) {
                     openManage(player, 0);
                     send(player, "cancelled");
@@ -509,9 +594,60 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
                 ItemStack selected = holder.items.get(slot);
                 if (selected == null) return;
                 if (holder.type == MenuType.SELECT_ITEM) {
-                    beginListing(player, selected);
+                    ItemStack product = selected.clone();
+                    product.setAmount(1);
+                    int available = countSimilarItems(player, product);
+                    if (available < 1) {
+                        send(player, "not-enough-items");
+                        openItemSelector(player);
+                        return;
+                    }
+                    openQuantityMenu(player, MenuType.PRODUCT_AMOUNT, product, selected.getAmount(),
+                            null, selected.getAmount(), available);
                 } else {
-                    beginCurrencyPrice(player, holder.selectedProduct, holder.productAmount, selected);
+                    ItemStack paymentItem = selected.clone();
+                    paymentItem.setAmount(1);
+                    int maximum = Integer.MAX_VALUE / holder.productAmount;
+                    openQuantityMenu(player, MenuType.PAYMENT_AMOUNT, holder.selectedProduct,
+                            holder.productAmount, paymentItem, 1, maximum);
+                }
+            }
+            case PRODUCT_AMOUNT -> {
+                if (slot >= 19 && slot <= 25 || slot == 31) {
+                    adjustQuantity(player, holder, slot);
+                } else if (slot == 45) {
+                    openItemSelector(player);
+                } else if (slot == 49) {
+                    openCurrencySelector(player, holder.selectedProduct, holder.quantity);
+                } else if (slot == 53) {
+                    openManage(player, 0);
+                    send(player, "cancelled");
+                }
+            }
+            case PAYMENT_AMOUNT -> {
+                if (slot >= 19 && slot <= 25 || slot == 31) {
+                    adjustQuantity(player, holder, slot);
+                } else if (slot == 45) {
+                    openCurrencySelector(player, holder.selectedProduct, holder.productAmount);
+                } else if (slot == 49) {
+                    openListingConfirmation(player, holder.selectedProduct, holder.productAmount,
+                            holder.paymentItem, holder.quantity);
+                } else if (slot == 53) {
+                    openManage(player, 0);
+                    send(player, "cancelled");
+                }
+            }
+            case CONFIRM_LISTING -> {
+                if (slot == 45) {
+                    int maximum = Integer.MAX_VALUE / holder.productAmount;
+                    openQuantityMenu(player, MenuType.PAYMENT_AMOUNT, holder.selectedProduct,
+                            holder.productAmount, holder.paymentItem, holder.quantity, maximum);
+                } else if (slot == 49) {
+                    createListing(player, holder.selectedProduct, holder.productAmount,
+                            holder.paymentItem, holder.quantity);
+                } else if (slot == 53) {
+                    openManage(player, 0);
+                    send(player, "cancelled");
                 }
             }
             case MARKET -> {
@@ -628,6 +764,14 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         }
         player.getInventory().setStorageContents(contents);
         return true;
+    }
+
+    private int countSimilarItems(Player player, ItemStack prototype) {
+        long count = 0;
+        for (ItemStack item : player.getInventory().getStorageContents()) {
+            if (item != null && item.isSimilar(prototype)) count += item.getAmount();
+        }
+        return (int) Math.min(Integer.MAX_VALUE, count);
     }
 
     private void deliverItems(Player player, ItemStack prototype, int amount) {
@@ -775,7 +919,9 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         return List.of();
     }
 
-    private enum MenuType { MARKET, MANAGE, SELECT_ITEM, SELECT_CURRENCY }
+    private enum MenuType {
+        MARKET, MANAGE, SELECT_ITEM, SELECT_CURRENCY, PRODUCT_AMOUNT, PAYMENT_AMOUNT, CONFIRM_LISTING
+    }
 
     private static final class MenuHolder implements InventoryHolder {
         private final MenuType type;
@@ -785,7 +931,10 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         private final Map<Integer, Long> listings = new HashMap<>();
         private final Map<Integer, ItemStack> items = new HashMap<>();
         private ItemStack selectedProduct;
+        private ItemStack paymentItem;
         private int productAmount;
+        private int quantity;
+        private int maximum;
         private Inventory inventory;
 
         private MenuHolder(MenuType type, int page, String search, String sort) {

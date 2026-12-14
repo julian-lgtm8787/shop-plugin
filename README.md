@@ -1,8 +1,9 @@
 # PlayerShop
 
 PlayerShop is a Paper marketplace plugin for Minecraft 26.3. Players create a shop with
-`/shop create`, open `/shop manage`, select an item to sell, set its quantity, choose any
-inventory item as payment, and set the payment-item count per product unit. Players browse,
+`/shop create`, open `/shop manage`, and create a listing entirely through the inventory GUI:
+select the product, adjust its quantity, choose any inventory item as payment, set the
+payment-item count per product unit, and confirm the offer. Players browse,
 search, sort, and buy listings through `/shop` or `/shop list`.
 
 ## Requirements
@@ -65,6 +66,7 @@ fall back to 54. Marketplace inventory controls use the final row; the configure
 greater than zero.
 
 The marketplace shows seller, available stock, and the payment item count per product
-unit on each offer. Its control row keeps paging, active search, sorting, and shop management visible;
-the shop and item-selection screens use the same layout. Empty searches and empty shops
-show an in-GUI hint instead of relying on a chat message.
+unit on each offer. The listing setup uses GUI controls for quantity adjustments, a review
+screen, and explicit confirmation before escrow. Its control row keeps paging, active
+search, sorting, and shop management visible; the shop and item-selection screens use the
+same layout. Empty searches and empty shops show an in-GUI hint instead of relying on a chat message.

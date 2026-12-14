@@ -3,6 +3,9 @@ gui:
   manage-title: "&8Dein Shop"
   select-title: "&8Verkaufs-Item auswählen"
   currency-title: "&8Zahlungs-Item auswählen"
+  product-amount-title: "&8Verkaufsmenge einstellen"
+  payment-amount-title: "&8Zahlungsmenge einstellen"
+  confirm-title: "&8Angebot bestätigen"
   size: 54
   offers-per-page: 45
   sort-default: "price_asc"
