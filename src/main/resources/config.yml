@@ -1,0 +1,27 @@
+gui:
+  title: "&8PlayerShop"
+  manage-title: "&8Dein Shop"
+  select-title: "&8Item auswählen"
+  size: 54
+  offers-per-page: 45
+  currency-symbol: "$"
+  sort-default: "price_asc"
+  max-offers-per-player: 20
+database:
+  file: "playershop.db"
+messages:
+  prefix: "&8[&aPlayerShop&8] "
+  no-shop: "&cDu hast noch keinen Shop. Nutze &e/shop create&c."
+  shop-created: "&aDein Shop wurde erstellt."
+  shop-exists: "&cDu hast bereits einen Shop."
+  shop-deleted: "&aDein Shop und alle Angebote wurden gelöscht."
+  offer-created: "&aAngebot erstellt."
+  offer-removed: "&aAngebot entfernt; der Gegenstand wurde zurückgegeben."
+  not-enough-items: "&cDu hast nicht genügend passende Gegenstände."
+  invalid-input: "&cUngültige Eingabe."
+  cancelled: "&7Aktion abgebrochen."
+  no-economy: "&cEs wurde kein Vault-Economy-Provider gefunden."
+  purchase-success: "&aKauf abgeschlossen: &f{amount}x {item} &afür &f{price}."
+  purchase-failed: "&cDer Kauf konnte nicht abgeschlossen werden."
+  no-results: "&7Keine passenden Angebote gefunden."
+  reload: "&aKonfiguration neu geladen."

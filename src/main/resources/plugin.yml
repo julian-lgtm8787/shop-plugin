@@ -1,0 +1,25 @@
+name: PlayerShop
+version: 1.0.0
+main: de.playershop.PlayerShopPlugin
+api-version: '26.3'
+authors: [PlayerShop]
+description: Player-run item marketplace with Vault economy and SQLite persistence.
+depend: [Vault]
+commands:
+  shop:
+    description: Open and manage the PlayerShop marketplace.
+    usage: /shop [create|manage|delete|list|search|reload|admin]
+    permission: playershop.use
+permissions:
+  playershop.use:
+    description: Use the PlayerShop marketplace.
+    default: true
+  playershop.create:
+    description: Create a personal shop and offers.
+    default: true
+  playershop.admin:
+    description: Manage any player's shop and listings.
+    default: op
+  playershop.reload:
+    description: Reload PlayerShop configuration.
+    default: op
