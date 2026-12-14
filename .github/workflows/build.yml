@@ -49,7 +49,7 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress clean package -Dpaper.api.version='${{ steps.paper.outputs.api-version }}'
 
       - name: Upload plugin JAR
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: PlayerShop
           path: target/PlayerShop.jar
