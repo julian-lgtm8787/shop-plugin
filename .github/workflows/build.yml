@@ -16,20 +16,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Java 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
 
+      - name: Resolve latest Paper 26.3 API build
+        id: paper
+        shell: bash
+        run: |
+          build_id="$(curl --fail --silent --show-error \
+            --header 'User-Agent: PlayerShop GitHub Actions build' \
+            https://fill.papermc.io/v3/projects/paper/versions/26.3/builds \
+            | jq --raw-output '
+                (if type == "array" then . else .builds end)
+                | map(select((.channel // "" | ascii_upcase) == "STABLE"))
+                | last
+                | .id')"
+          build_number="${build_id##*-}"
+          if [[ ! "$build_number" =~ ^[0-9]+$ ]]; then
+            echo "Could not resolve a stable Paper 26.3 build (received: $build_id)" >&2
+            exit 1
+          fi
+          echo "api-version=26.3.build.${build_number}-stable" >> "$GITHUB_OUTPUT"
+          echo "Using Paper API 26.3.build.${build_number}-stable"
+
       - name: Package with Maven
-        run: mvn --batch-mode --no-transfer-progress clean package
+        run: mvn --batch-mode --no-transfer-progress clean package -Dpaper.api.version='${{ steps.paper.outputs.api-version }}'
 
       - name: Upload plugin JAR
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: PlayerShop
           path: target/PlayerShop.jar
