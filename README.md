@@ -21,6 +21,9 @@ mvn clean package
 The shaded plugin JAR is `target/PlayerShop.jar`. Paper API is provided by the server;
 SQLite JDBC is included in the JAR. No Vault or economy plugin is required.
 
+GitHub Actions builds this JAR on every push and pull request. Download it from the
+successful workflow run under **Actions → Build PlayerShop → Artifacts → PlayerShop**.
+
 ## Install
 
 1. Copy `target/PlayerShop.jar` into the server's `plugins` directory.
