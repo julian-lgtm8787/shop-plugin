@@ -2,6 +2,7 @@ package de.playershop;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -18,6 +19,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -601,6 +603,25 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         lore.add(color("&8&m--------------------"));
         lore.add(color("&7Verkäufer: &f" + sellerName(listing.seller())));
         lore.add(color("&7Auf Lager: &f" + listing.amount() + " Stück"));
+        int maxDurability = icon.getType().getMaxDurability();
+        if (maxDurability > 0 && meta instanceof Damageable damageable) {
+            int currentDurability = Math.max(0, maxDurability - damageable.getDamage());
+            int durabilityPercent = currentDurability * 100 / maxDurability;
+            lore.add(color("&7Haltbarkeit: &f" + currentDurability + "/" + maxDurability
+                    + " (&e" + durabilityPercent + "%&f)"));
+        }
+        if (!meta.getEnchants().isEmpty()) {
+            lore.add(color("&7Verzauberungen:"));
+            meta.getEnchants().entrySet().stream()
+                    .sorted(Map.Entry.comparingByKey((left, right) ->
+                            left.getKey().compareTo(right.getKey())))
+                    .forEach(entry -> {
+                        String name = entry.getKey().getKey().getKey();
+                        String displayName = name.substring(0, 1).toUpperCase(Locale.ROOT)
+                                + name.substring(1).replace('_', ' ');
+                        lore.add(color("&b" + displayName + " &f" + entry.getValue()));
+                    });
+        }
         lore.add(color("&8&m--------------------"));
         lore.add(color("&7Zahlung pro Stück: &a" + listing.paymentPerItem() + "x "
                 + itemName(listing.paymentItem())));

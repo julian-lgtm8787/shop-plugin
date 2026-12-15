@@ -55,7 +55,8 @@ serialization preserves item metadata, including custom names, lore, enchantment
 other item data for both products and payment items. Any item available in the seller's
 inventory can be selected as currency, including dirt, diamonds, and netherite items.
 Product selection uses the matching item from the seller's inventory, so damaged tools
-and enchanted items can be listed with their metadata intact.
+and enchanted items can be listed with their metadata intact. Marketplace offers display
+the item's current durability and enchantments to buyers.
 Payment is a positive whole number of the selected currency item per product unit; buyers
 can purchase partial quantities. Database work runs on a dedicated single-thread executor;
 inventory changes run on the server thread. SQLite transactions serialize stock reservations,
