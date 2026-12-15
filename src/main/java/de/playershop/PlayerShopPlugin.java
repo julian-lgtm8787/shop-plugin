@@ -316,6 +316,7 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             int slot = index - start;
             Material material = materials.get(index);
             ItemStack item = new ItemStack(material);
+            holder.items.put(slot, item.clone());
             if (type == MenuType.SELECT_ITEM) {
                 int available = countSimilarItems(player, item);
                 setLore(item, List.of("&7Im Inventar: &f" + available,
@@ -324,7 +325,6 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
                 setLore(item, List.of("&7Als Zahlungs-Item verwenden",
                         "&eKlicke zum Auswählen"));
             }
-            holder.items.put(slot, item.clone());
             inventory.setItem(slot, item.clone());
         }
         addButton(inventory, 45, Material.ARROW, type == MenuType.SELECT_CURRENCY
