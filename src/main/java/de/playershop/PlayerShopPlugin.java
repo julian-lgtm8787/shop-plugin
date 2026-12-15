@@ -315,7 +315,9 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
         for (int index = start; index < end; index++) {
             int slot = index - start;
             Material material = materials.get(index);
-            ItemStack item = new ItemStack(material);
+            ItemStack item = type == MenuType.SELECT_ITEM
+                    ? firstInventoryItem(player, material) : null;
+            if (item == null) item = new ItemStack(material);
             holder.items.put(slot, item.clone());
             if (type == MenuType.SELECT_ITEM) {
                 int available = countSimilarItems(player, item);
@@ -845,6 +847,13 @@ public final class PlayerShopPlugin extends JavaPlugin implements Listener, Comm
             if (item != null && item.isSimilar(prototype)) count += item.getAmount();
         }
         return (int) Math.min(Integer.MAX_VALUE, count);
+    }
+
+    private ItemStack firstInventoryItem(Player player, Material material) {
+        for (ItemStack item : player.getInventory().getStorageContents()) {
+            if (item != null && item.getType() == material) return item.clone();
+        }
+        return null;
     }
 
     private void deliverItems(Player player, ItemStack prototype, int amount) {
